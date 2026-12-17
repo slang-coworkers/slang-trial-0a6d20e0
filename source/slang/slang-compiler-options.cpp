@@ -1,5 +1,7 @@
 #include "slang-compiler-options.h"
 
+#include "core/slang-name-value.h"
+#include "core/slang-type-text-util.h"
 #include "core/slang-writer.h"
 #include "slang-compiler.h"
 
@@ -45,6 +47,20 @@ void CompilerOptionSet::writeCommandLineArgs(Session* globalSession, StringBuild
 {
     for (auto& option : options)
     {
+        // DebugInformationFormat has no direct CLI spelling in the command option
+        // tables (slangc accepts a format as `-g<format>`, under the DebugInformation
+        // option's value categories), so format it from its value before the table
+        // lookup below drops it.
+        if (option.key == CompilerOptionName::DebugInformationFormat)
+        {
+            for (auto v : option.value)
+            {
+                sb << " -g"
+                   << TypeTextUtil::getDebugInfoFormatName((SlangDebugInfoFormat)v.intValue);
+            }
+            continue;
+        }
+
         auto optionInfoIndex = globalSession->m_commandOptions.findOptionByUserValue(
             CommandOptions::UserValue(option.key));
         if (optionInfoIndex == -1)
@@ -56,6 +72,38 @@ void CompilerOptionSet::writeCommandLineArgs(Session* globalSession, StringBuild
         auto name = optionInfo.names.head(nameCommaIndex);
         switch (option.key)
         {
+        case CompilerOptionName::DebugInformation:
+            for (auto v : option.value)
+            {
+                sb << " -g" << v.intValue;
+            }
+            break;
+        case CompilerOptionName::Language:
+            for (auto v : option.value)
+            {
+                sb << " -lang "
+                   << NameValueUtil::findName(
+                          TypeTextUtil::getLanguageInfos(),
+                          v.intValue,
+                          UnownedStringSlice::fromLiteral("unknown"));
+            }
+            break;
+        case CompilerOptionName::LineDirectiveMode:
+            for (auto v : option.value)
+            {
+                sb << " -line-directive-mode "
+                   << NameValueUtil::findName(
+                          TypeTextUtil::getLineDirectiveInfos(),
+                          v.intValue,
+                          UnownedStringSlice::fromLiteral("default"));
+            }
+            break;
+        case CompilerOptionName::Profile:
+            for (auto v : option.value)
+            {
+                sb << " -profile " << Profile(Profile::RawEnum(v.intValue)).getName();
+            }
+            break;
         case CompilerOptionName::Capability:
             {
                 StringBuilder subBuilder;
@@ -161,6 +209,7 @@ void CompilerOptionSet::writeCommandLineArgs(Session* globalSession, StringBuild
         case CompilerOptionName::ForceCLayout:
         case CompilerOptionName::MatrixLayoutRow:
         case CompilerOptionName::MatrixLayoutColumn:
+        case CompilerOptionName::MinimumSlangOptimization:
         case CompilerOptionName::VulkanInvertY:
         case CompilerOptionName::VulkanUseDxPositionW:
         case CompilerOptionName::VulkanUseEntryPointName:
